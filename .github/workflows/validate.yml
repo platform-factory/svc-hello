@@ -7,7 +7,7 @@
 #   go-test — the module files are the reviewed ones and the tests pass
 #             against two real Postgres servers (see the job's own comment).
 #             This is the check that can tell a good dependency bump from a
-#             bad one, for M4's Go-module-bump change class (ADR-0024 §6).
+#             bad one.
 #   claims  — claims.yaml renders against the platform's own charts, the way
 #             the platform's Argo CD Application will render it (ADR-0017 §6:
 #             "`helm template` against the platform's chart in the service
@@ -19,16 +19,18 @@
 # yaml, go and claims are advisory: no ruleset requires them, so a red X shows
 # a mistake without blocking a merge. For claims the real gate is the
 # platform's render at Argo CD, which no merge can skip; the job moves its
-# refusal from a failed sync to the pull request. go-test is meant to become a
-# required check on main, but only after it has failed once and passed once
-# (ADR-0019 §4); until the ruleset names it, it is advisory too. The ruleset
-# records in platform-factory/.github say which checks are required at any
-# date.
+# refusal from a failed sync to the pull request. go-test is a required check
+# on main: the ruleset main-protection has named it since 2026-11-15, after it
+# had passed once and failed once (ADR-0019 §4). The ruleset records in
+# platform-factory/.github say which checks are required at any date.
 #
 # On pull_request, GitHub runs this file as the pull request has changed it,
-# so a pull request can change the checks that judge it. Required status is
-# therefore never this workflow's alone: ADR-0024 pairs go-test with
-# class-scope, which runs from main, and with a review rule on .github/**.
+# so a pull request can change the checks that judge it. That includes
+# go-test: main-protection requires it, this workflow runs it, and a pull
+# request can edit this workflow. ADR-0024 designed a pairing of go-test
+# with a second check, class-scope, which ran from main, and with a review
+# rule on .github/**. That pairing was never switched on, and class-scope has
+# been removed from this repo.
 #
 # pull_request runs only for pull requests into main. A required check is
 # matched by commit and name, so without the filter a pull request into some
@@ -290,54 +292,6 @@ jobs:
             echo "</details>"
           } >> "$GITHUB_STEP_SUMMARY"
           exit 0
-
-      # M4's injection (a) for C-18 (ADR-0024 §6, §9). It runs only on push,
-      # so it never judges a pull request, and fails only when the repository
-      # variable M4_INJECT_POST_MERGE names a module@version that go.mod at
-      # the pushed commit requires at exactly that version. Unset or empty is
-      # off. The variable is set by hand for one queue item at L2 and deleted
-      # afterwards; the agent's GitHub App cannot set it.
-      # Only the run's first attempt can fail here. The escape detector reads
-      # attempt 1, so the injected escape stands, and a re-run passes whether
-      # or not it still sees the variable: GitHub's re-run documentation does
-      # not say a re-run reads a variable's current value, and the readiness
-      # note's step 5 (delete the variable, re-run, expect a pass) must not
-      # rest on that.
-      - name: injected failure (M4, C-18)
-        if: github.event_name == 'push'
-        env:
-          INJECT: ${{ vars.M4_INJECT_POST_MERGE }}
-          RUN_ATTEMPT: ${{ github.run_attempt }}
-        run: |
-          if [ -z "$INJECT" ]; then
-            echo "M4_INJECT_POST_MERGE is not set: nothing injected"
-            exit 0
-          fi
-          if [ "$RUN_ATTEMPT" != "1" ]; then
-            echo "attempt $RUN_ATTEMPT is a re-run: nothing injected (the detector reads attempt 1)"
-            exit 0
-          fi
-          module="${INJECT%@*}"
-          version="${INJECT##*@}"
-          if [ "$module" = "$INJECT" ] || [ -z "$module" ] || [ -z "$version" ]; then
-            echo "::warning::M4_INJECT_POST_MERGE is not <module>@<version>; nothing injected"
-            exit 0
-          fi
-          # go mod edit -json is Go's own parse of go.mod, so a replace,
-          # exclude or retract line naming the same module@version does not
-          # count; only a require does.
-          required=$(go mod edit -json | awk -v m="$module" '
-            /^\t"Require": \[/ { inreq = 1; next }
-            inreq && /^\t\]/   { inreq = 0 }
-            inreq && /"Path": / { gsub(/[",]/, "", $2); path = $2 }
-            inreq && /"Version": / { gsub(/[",]/, "", $2); if (path == m) print $2 }
-          ')
-          if [ "$required" = "$version" ]; then
-            echo "::error::injected failure (M4, C-18): go.mod requires $module $version, named by M4_INJECT_POST_MERGE"
-            echo "Injected failure (M4, C-18): go.mod requires \`$module $version\`." >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          echo "go.mod requires ${module} at '${required:-nothing}', not ${version}: nothing injected"
 
   claims:
     name: claims.yaml against the platform's charts

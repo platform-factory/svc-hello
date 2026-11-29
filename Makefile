@@ -4,6 +4,7 @@
 # decision, not an omission: the M2 build log settles "how the svc-hello image
 # gets into the registry" as "pushed by hand once for M2, recorded as a manual
 # step, with a CI identity deferred to the M4 change class that needs it".
+# That identity was never built: ADR-0024 moved it past M4, and M4 was dropped.
 # So there is no CI workflow here that builds or pushes, and no service account
 # key anywhere.
 #

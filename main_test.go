@@ -4,8 +4,8 @@ package main
 // one pins behaviour that a change in pgx, its pool library (puddle), x/sync or
 // x/text could plausibly move: the DSN parse and pool limits, the SQL round
 // trip, the error text that reaches clients, the pool under contention, and
-// SCRAM password login. On the releases replayed in M4 none is expected to
-// fail; they exist so that the `go-test` check is a real check.
+// SCRAM password login. They were written in M4, which was dropped; they stay
+// so that the `go-test` check is a real check.
 //
 // Two Postgres servers are needed, and the CI job (`go-test` in
 // .github/workflows/validate.yml) starts both as service containers:
