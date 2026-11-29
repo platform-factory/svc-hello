@@ -6,8 +6,9 @@ here to demonstrate is not the code. It is the road the code travels on.
 
 ## Part of the Platform Factory
 
-This repo is one of seven that make up the reference implementation of the
-**Platform Factory** pattern. The design seed — pattern docs, ADRs, and the
+This repo is one of the 14 in the `platform-factory` GitHub organisation,
+which together hold the **Platform Factory** pattern's design seed and its
+reference implementation. The design seed — pattern docs, ADRs, and the
 build plan — lives at
 [https://github.com/platform-factory/platform-factory-concept](https://github.com/platform-factory/platform-factory-concept).
 
@@ -97,10 +98,12 @@ Reading it from the top:
 - The **app** connects to `127.0.0.1:5432` — inside its own pod — with a
   username and no password whatsoever. Look at `newPool` in `main.go`: the
   connection string has no `password` key in it.
-- On the database side, the `Database` composition created a Postgres user of
-  type `CLOUD_IAM_SERVICE_ACCOUNT` named `svc-hello@platform-factory-ref.iam`
+- On the database side, the platform creates a Postgres user of type
+  `CLOUD_IAM_SERVICE_ACCOUNT` named `svc-hello@platform-factory-ref.iam`
   (Cloud SQL's rule: the service account email with `.gserviceaccount.com`
-  removed, because Postgres usernames have a length limit).
+  removed, because Postgres usernames have a length limit). Today that is the
+  `SQLUser` the platform's claims chart (`charts/claims` in platform-config)
+  renders; in M2 it was the `Database` composition.
 
 "Rotation" is therefore not a process anyone runs. The only runtime credential
 expires in about an hour and is replaced automatically, which is what ADR-0003's
@@ -112,34 +115,46 @@ this namespace did `POST /notes` then `GET /notes` and got the row back, with
 `/healthz` answering 200 and no Secret mounted anywhere in the application pod.
 So the mechanism above is confirmed end to end [C].
 
-What is broken sits one step earlier. provider-upjet-gcp v3.0.0 cannot create a
-**passwordless** Cloud SQL user — the create path panics with `async create
-failed: recovered from panic: not a string` (upstream
-crossplane-contrib/provider-upjet-gcp issue #1000, open; root-caused by a
-maintainer on 2026-09-14: v3.0.0 strips `password_wo` from the runtime schema,
-so every passwordless `sql.User` create panics). A
-`CLOUD_IAM_SERVICE_ACCOUNT` user is passwordless by definition, which means the
-one kind this whole design needs is the one kind the provider cannot make at
-this version. Nor can the Composition dodge it by supplying a password: Cloud
-SQL answers `HTTPError 400: Invalid request: Cloud IAM password cannot be set
-in the database.`
+**Note, 2026-11-29.** The next three paragraphs are what M2 found on the
+Crossplane engine, which left platform-config's `main` in M2b (it remains on
+the branch
+[`crossplane`](https://github.com/platform-factory/platform-config/tree/crossplane)).
+On today's engine, Config Connector
+([ADR-0017](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/adr/0017-config-connector-engine-platform-rendered-forms.md)),
+the claims chart creates the IAM database user itself, and the M2b build log
+found no manual command
+([M2b entry, C-25 note](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/build-log/m2b-engine-swap.md)).
+C-25, the claim that a fixed provider would remove the manual step, lost its
+subject and is not graded.
 
-Until a fixed provider ships, **each database costs one manual command**, run
-out of band so the provider's `Observe` path adopts the user it did not create:
+What was broken sat one step earlier. provider-upjet-gcp v3.0.0 could not
+create a **passwordless** Cloud SQL user — the create path panicked with `async
+create failed: recovered from panic: not a string` (upstream
+crossplane-contrib/provider-upjet-gcp issue #1000, open at the time and closed
+on 2026-09-30; root-caused by a maintainer on 2026-09-14: v3.0.0 strips
+`password_wo` from the runtime schema, so every passwordless `sql.User` create
+panicked). A `CLOUD_IAM_SERVICE_ACCOUNT` user is passwordless by definition,
+which meant the one kind this whole design needs was the one kind the provider
+could not make at that version. Nor could the Composition dodge it by
+supplying a password: Cloud SQL answers `HTTPError 400: Invalid request: Cloud
+IAM password cannot be set in the database.`
+
+On that engine, **each database cost one manual command**, run out of band so
+the provider's `Observe` path adopted the user it did not create:
 
 ```bash
 gcloud sql users create svc-hello@platform-factory-ref.iam \
   --instance=svc-hello-main --type=CLOUD_IAM_SERVICE_ACCOUNT
 ```
 
-The symptom that says you need it is in this service's own log:
+The symptom that said it was needed was in this service's own log:
 `FATAL: password authentication failed for user "svc-hello@platform-factory-ref.iam"`.
 On the first run the managed resource sat failing from 17:08:17 until that
 command at 17:10:44; the user was adopted `Ready` at 17:11:22, the `GRANT` Job
 ran 17:11:22→17:11:42, and this pod went Ready at 17:11:51. None of that
-changes the credential story — the app still holds no password — but it does
-mean the paved road is not yet hands-off for a database, and it is recorded as
-a manual intervention every time.
+changes the credential story — the app still holds no password — but it did
+mean the paved road was not hands-off for a database on that engine, and it
+was recorded as a manual intervention every time.
 
 **The one password that does exist** is the built-in `postgres` account's. The
 platform generates it, stores it as the Secret `main-admin` in this namespace,
@@ -174,8 +189,8 @@ it is worth knowing its shape before you watch it:
 
 - the pod starts and stays up — the connect-and-create-table loop retries in the
   background with backoff instead of crash-looping, because "the IAM user exists
-  but has no privileges yet" is a normal state until the Composition's `GRANT`
-  job runs;
+  but has no privileges yet" is a normal state until the claims chart's grant
+  Job runs;
 - `/healthz` returns 503 for that whole window, so the pod is not Ready and the
   `Service` has no endpoints;
 - Argo CD therefore shows the `svc-hello` Application **Progressing**, not
@@ -244,15 +259,16 @@ platform.
 `make build` runs the same builder, `docker buildx build --platform ... --load`,
 and `make push` builds first and then pushes.
 
-The manifest ships with the tag `REPLACE_ME` on purpose. A checkout that has
-never been pushed fails visibly at the registry instead of quietly running
-whatever `:latest` happens to be, and the PR check refuses to let `REPLACE_ME`
+The manifest started with the tag `REPLACE_ME` on purpose, and `make set-image`
+replaced it with `3870e4c` (see *Status*). A checkout that had never been
+pushed failed visibly at the registry instead of quietly running whatever
+`:latest` happened to be, and the PR check still refuses to let `REPLACE_ME`
 reach `main`.
 
 The image goes to
 `us-central1-docker.pkg.dev/platform-factory-ref/svc-hello/svc-hello:<sha>` —
-the Artifact Registry repository the `System` composition created, named after
-the System.
+the Artifact Registry repository the platform's `charts/system` created, named
+after the System.
 
 ## Running it locally
 
@@ -454,9 +470,9 @@ in this service's tenant file, `systems/tenants/svc-hello.yaml`
 only GitHub users and teams. A GitHub team per tenant team would be a second
 place ownership is recorded, and a team move would have to edit it too.
 
-Nothing is enforced either way yet. Every repo in this org requires zero
-approvals, because GitHub does not let a pull request's author approve it and
-one person authors every pull request here
+Nothing is enforced either way yet. This repo's ruleset requires no approval,
+because GitHub does not let a pull request's author approve it and one person
+authors every pull request here
 ([M1 log, surprise 2](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/build-log/m1-spine.md)).
 How a team's own approval gets enforced, and whether CODEOWNERS could be
 generated from the tenant file instead of written by hand, was M3's question
@@ -492,22 +508,24 @@ and a reader should be able to see what will be applied by reading the files.
 
 ## Status
 
-**Status:** built in M2 and last run on 2026-09-17. The image is pushed by
-hand. The manifest pins `:3870e4c`, the commit the service code was authored
-in — but no image could be built at all until the Dockerfile fix in `8225853`,
-so the image that actually ran was built from a later tree and tagged with that
-earlier sha. Re-pinning it is a follow-up. The service ran in the `svc-hello`
-namespace against its Cloud SQL instance `svc-hello-main`, reachable with no
-password, and C-07(a) is recorded above. The cluster was destroyed at the end
-of 2026-09-17 and the instance is parked (`activationPolicy: NEVER`); nothing
-has run since.
+**Status, 2026-11-29:** built in M2 and run on 2026-09-16 and 2026-09-17. M3
+ran it again on later clusters on the Config Connector engine; the M3 build log
+records its `/healthz` answering 200, the last time on 2026-11-03.
+The image is pushed by hand. The manifest pins `:3870e4c`, the commit the
+service code was authored in — but no image could be built at all until the
+Dockerfile fix in `8225853`, so the image that actually ran was built from a
+later tree and tagged with that earlier sha. Re-pinning it is a follow-up. The
+service ran in the `svc-hello` namespace against its Cloud SQL instance
+`svc-hello-main`, reachable with no password, and C-07(a) is recorded above
+(on the Crossplane engine, 2026-09-16). The cluster was last taken down at
+M3's close on 2026-11-03, and the instance is parked (`activationPolicy: NEVER`).
 
-One more thing is not settled: the `Database` claim still needs one manual
-`gcloud sql users create` per new database while provider-upjet-gcp #1000 is
-open, so the paved road is not hands-off here yet. Re-adding a claim to an
-instance that already exists does not need it — the user is adopted. C-07(c)
-ran on 2026-09-17 and held; see *(c) Delete the claim, the database survives*
-above.
+The manual `gcloud sql users create` described above belonged to the
+Crossplane engine. On Config Connector the platform creates the database user
+itself, and the M2b build log found no manual command
+([M2b entry, C-25 note](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/build-log/m2b-engine-swap.md)).
+C-07(c) ran on 2026-09-17 and held; see *(c) Delete the claim, the database
+survives* above.
 
 The System that owns this service was moved from the `payments` team to
 `checkout` on 2026-09-16 as the C-06 test, and back to `payments` on 2026-09-17

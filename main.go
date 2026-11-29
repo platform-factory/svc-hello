@@ -78,7 +78,7 @@ type server struct {
 
 	// schemaReady flips to true once the notes table exists. It is separate
 	// from "the pool can reach the database" because the CREATE TABLE needs
-	// privileges the Composition's GRANT job hands out asynchronously — see
+	// privileges the claims chart's grant Job hands out asynchronously — see
 	// bootstrapDatabase. /healthz must stay red until both are true, or Argo
 	// would report the service Healthy before it can actually serve /notes.
 	schemaReady atomic.Bool
@@ -112,7 +112,7 @@ func main() {
 		defer pool.Close()
 
 		// Reaching the database is retried in the background rather than
-		// blocking startup. On a first deploy the Database XR, the instance,
+		// blocking startup. On a first deploy the database claim, the instance,
 		// the IAM user and the GRANT job all land at their own pace; a pod that
 		// exits because none of that is ready yet turns a normal ordering
 		// window into CrashLoopBackOff.
@@ -188,8 +188,8 @@ func newPool(ctx context.Context, cfg config) (*pgxpool.Pool, error) {
 // bootstrapDatabase retries "connect, then create the table" until it works.
 //
 // The failure it is built around: the IAM user exists on the instance from the
-// moment Crossplane creates it, but a fresh Cloud SQL IAM user has NO
-// privileges. The Composition's GRANT job runs psql as the built-in postgres
+// moment the platform creates it, but a fresh Cloud SQL IAM user has NO
+// privileges. The claims chart's grant Job runs psql as the built-in postgres
 // user and grants them (ADR-0013 §3). Until that job completes, this process
 // can log in and then fail CREATE TABLE with "permission denied for schema
 // public". Both states are expected and transient, so both are retried.

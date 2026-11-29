@@ -18,7 +18,8 @@
 # Argo CD syncs k8s/ from main, so the last step is the deploy.
 
 # ADR-0010's image plane: this repository is the System's own Artifact Registry
-# repository, created by the System Composition and named after the System.
+# repository, created by the platform's `charts/system` and named after the
+# System.
 REGION   ?= us-central1
 PROJECT  ?= platform-factory-ref
 REGISTRY ?= $(REGION)-docker.pkg.dev/$(PROJECT)
@@ -63,7 +64,7 @@ push: build ## Build and push to Artifact Registry
 
 .PHONY: set-image
 set-image: ## Rewrite the image tag in k8s/deployment.yaml to the current commit
-	@# The manifest ships with the placeholder REPLACE_ME so that nobody can
+	@# The manifest started with the placeholder REPLACE_ME so that nobody could
 	@# mistake an unpushed checkout for a deployable one. This target is the
 	@# documented way it gets replaced — and it matches an existing sha too, so
 	@# it is safe to run again after the next push.
