@@ -36,8 +36,8 @@ and [ADR-0025](https://github.com/platform-factory/platform-factory-concept/blob
 Three things, and it is worth being precise about which is which.
 
 1. **A service repo carries its own infrastructure request.** `k8s/` holds the
-   `Deployment` and the `Service` — and `database.yaml`, a five-field
-   `Database` claim. The team asks for a Postgres database in the same pull
+   `Deployment` and the `Service`, and `claims.yaml` beside it is a five-field
+   database claim. The team asks for a Postgres database in the same pull
    request as the code that uses it, reviewed by the same people, and nobody
    files a ticket.
 
@@ -283,6 +283,16 @@ docker run --rm --network svc-hello-local -p 8080:8080 \
 C-07 is the claim *"guardrails replace review for databases."* It has three
 parts. This repo is the subject of (a) and (c).
 
+**Note, 2026-11-29.** The steps below describe the Crossplane engine as M2
+ran it. Part (a) adds `k8s/database.yaml`, the Crossplane form of the claim,
+and part (c) deletes it. That file left `main` in the change that added this
+note. It remains in this repo's history at commit `cb6e4af`, and the old
+engine is on platform-config's branch
+[`crossplane`](https://github.com/platform-factory/platform-config/tree/crossplane);
+tag `crossplane-engine` marks the same commit.
+Today's engine reads the claim from `claims.yaml`. A rebuild on the old engine
+would need `k8s/database.yaml` restored from `cb6e4af` first.
+
 ### (a) PR → usable database, timed
 
 1. Merge a PR that adds `k8s/database.yaml` to `main`.
@@ -468,8 +478,6 @@ k8s/deployment.yaml             app container + Cloud SQL Auth Proxy native side
 k8s/service.yaml                ClusterIP 80 → 8080
 claims.yaml                     the database, as values the platform renders (from M2b):
                                 main, POSTGRES_16, us-central1, S
-k8s/database.yaml               the same claim in Crossplane's form, kept through M2b so a
-                                rollback has one; the new engine skips it
 docs/c07-denials/               three claims that must be denied — one per rule kind (M2)
 .github/workflows/validate.yml  YAML parse; go vet/build; go-test (module checks, the tests against two
                                 Postgres containers, govulncheck); claims.yaml rendered against the
