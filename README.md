@@ -16,7 +16,20 @@ Platform Factory was designed and written by **Ronak Patel**
 the attribution to keep is in [NOTICE](NOTICE), and
 [CITATION.cff](CITATION.cff) says how to cite it.
 
-This repo is built out in **M2**.
+This repo is built out in **M2**. The tests in `main_test.go` and the `go-test`
+check were added in M4 (pull request #26).
+
+**Note, 2026-11-29.** This repo was the target of milestone M4, in which an AI
+agent was to earn merge rights here for one change class, a Go-module bump.
+The maintainer dropped M4 before its first agent pull request on this repo. The
+`class-scope` check, its files under `.github/class-scope/` and a step in
+`validate.yml` that existed for M4 were removed in the change that added this
+note. They remain in the history at commit `cb6e4af` and in pull requests #26
+to #32. The ruleset `class-wall` (disabled), the label `needs-human` and three
+unmerged `m4/*` branches are kept as the record. `go-test` stays, and stays a
+required check. See the
+[M4 build-log entry](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/build-log/m4-factory-slice.md)
+and [ADR-0025](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/adr/0025-the-agent-layer-is-not-pursued.md).
 
 ## What it demonstrates
 
@@ -180,8 +193,9 @@ C-07(a) window, not a failure.
 M2 pushes this image from a laptop. That is a recorded decision, not an
 oversight: the build log settles it as *"pushed by hand once for M2, recorded as
 a manual step, with a CI identity deferred to the M4 change class that needs
-it."* So there is no workflow in this repo that builds or pushes, and no service
-account key anywhere.
+it."* That identity was never built: ADR-0024 moved it past M4, and M4 was
+dropped. So there is no workflow in this repo that builds or pushes, and no
+service account key anywhere.
 
 ```bash
 make login       # once per laptop: gcloud auth configure-docker us-central1-docker.pkg.dev
