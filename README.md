@@ -241,11 +241,8 @@ whatever machine is building, and Go cross-compiles the binary for
 a compiler is not. The runtime stage is still distroless static for the target
 platform.
 
-> **The `Makefile` has not caught up.** `make build` (and therefore `make
-> push`) still calls `docker build`, so it only does the right thing on a
-> Docker installation where BuildKit is the default builder. Use the explicit
-> `docker buildx build` above until the target is changed; `make login` and
-> `make set-image` are unaffected.
+`make build` runs the same builder, `docker buildx build --platform ... --load`,
+and `make push` builds first and then pushes.
 
 The manifest ships with the tag `REPLACE_ME` on purpose. A checkout that has
 never been pushed fails visibly at the registry instead of quietly running
@@ -462,8 +459,11 @@ approvals, because GitHub does not let a pull request's author approve it and
 one person authors every pull request here
 ([M1 log, surprise 2](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/build-log/m1-spine.md)).
 How a team's own approval gets enforced, and whether CODEOWNERS could be
-generated from the tenant file instead of written by hand, is M3's question
-(claim C-09).
+generated from the tenant file instead of written by hand, was M3's question
+(claim C-09). M3 graded C-09 on `edge-config`, where a path-scoped rule
+forces security review. How a service repo's own approval is enforced, and
+whether its CODEOWNERS is generated, is still open
+([platform-factory-concept#21](https://github.com/platform-factory/platform-factory-concept/issues/21)).
 
 ## What's in this repo
 
@@ -473,7 +473,7 @@ main_test.go                    tests: handlers, pool, SQL round trip, SCRAM log
 go.mod / go.sum                 one dependency (pgx v5)
 Dockerfile                      multi-stage; native builder cross-compiles, distroless static runtime, nonroot
 Makefile                        login / build / push / set-image — the hand-push path
-                                (build still calls `docker build`; see the build section)
+                                (build runs `docker buildx build`; see the build section)
 k8s/deployment.yaml             app container + Cloud SQL Auth Proxy native sidecar
 k8s/service.yaml                ClusterIP 80 → 8080
 claims.yaml                     the database, as values the platform renders (from M2b):
@@ -483,6 +483,8 @@ docs/c07-denials/               three claims that must be denied — one per rul
                                 Postgres containers, govulncheck); claims.yaml rendered against the
                                 platform's charts, with no secret needed
 .github/checks/must-fail.yaml   claims the check must refuse before it trusts itself
+.github/scripts/check_claims.py the claims check that validate.yml runs
+.github/CODEOWNERS              one line: the platform team owns every path
 ```
 
 `k8s/` is plain manifests, no Kustomize. Argo CD syncs the directory as it is,
