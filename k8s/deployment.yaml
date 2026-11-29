@@ -123,7 +123,7 @@ spec:
             - "--exit-zero-on-sigterm"
             # project:region:instance. The instance's external name is
             # <namespace>-<claim> (ADR-0015's deterministic naming), and the
-            # claim in database.yaml is named "main" in namespace svc-hello,
+            # claim in claims.yaml is named "main" in namespace svc-hello,
             # so: svc-hello-main. The same string is published by the Database
             # Composition in the ConfigMap main-connection, key connectionName;
             # it is written literally here because a missing ConfigMap would

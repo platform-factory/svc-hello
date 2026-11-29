@@ -23,9 +23,9 @@
 # instance name is the claim, so two Systems can never produce the same
 # instance name.
 #
-# During M2b, k8s/database.yaml (the Crossplane form of this same claim) stays
-# too, so a rollback to Crossplane still has one to read (ADR-0017 §12). The
-# new engine's Application skips that file.
+# During M2b, k8s/database.yaml (the Crossplane form of this same claim) stayed
+# too, so a rollback to Crossplane still had one to read (ADR-0017 §12). It
+# left main on 2026-11-29 and is in this repo's history at commit cb6e4af.
 databases:
   main:
     engine: POSTGRES_16
