@@ -1,71 +1,24 @@
 # svc-hello
 
-The canonical example service for the Platform Factory. It is deliberately
-boring — an HTTP server with three routes and one table — because what it is
-here to demonstrate is not the code. It is the road the code travels on.
+> **Earlier single-cluster example.** This Go service uses Cloud SQL and the System registry. The [Hello World pilot](https://github.com/platform-factory/hello-world) is a separate, stateless .NET workload in the Orders domain.
 
-## Part of the Platform Factory
-
-This repo is one of the 14 in the `platform-factory` GitHub organisation,
-which together hold the **Platform Factory** pattern's design seed and its
-reference implementation. The design seed — pattern docs, ADRs, and the
-build plan — lives at
-[https://github.com/platform-factory/platform-factory-concept](https://github.com/platform-factory/platform-factory-concept).
-
-Platform Factory was designed and written by **Ronak Patel**
-([thecloudgeek LLC](https://github.com/thecloudgeek)). Licensed Apache-2.0 —
-the attribution to keep is in [NOTICE](NOTICE), and
-[CITATION.cff](CITATION.cff) says how to cite it.
-
-This repo is built out in **M2**. The tests in `main_test.go` and the `go-test`
-check were added in M4 (pull request #26).
-
-**Note, 2026-11-29.** This repo was the target of milestone M4, in which an AI
-agent was to earn merge rights here for one change class, a Go-module bump.
-The maintainer dropped M4 before its first agent pull request on this repo. The
-`class-scope` check, its files under `.github/class-scope/` and a step in
-`validate.yml` that existed for M4 were removed in the change that added this
-note. They remain in the history at commit `cb6e4af` and in pull requests #26
-to #32. The ruleset `class-wall` (disabled), the label `needs-human` and three
-unmerged `m4/*` branches are kept as the record. `go-test` stays, and stays a
-required check. See the
-[M4 build-log entry](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/build-log/m4-factory-slice.md)
-and [ADR-0025](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/adr/0025-the-agent-layer-is-not-pursued.md).
+This Go service stores notes in PostgreSQL. It shows how a team can request a database in the same pull request as the code that uses it.
 
 ## What it demonstrates
 
-Three things, and it is worth being precise about which is which.
+1. [The tenant file](https://github.com/platform-factory/systems/blob/main/tenants/svc-hello.yaml) names the service and its owner. The platform generates the namespace, quota, registry and service accounts.
+2. [The database request](claims.yaml) sets the engine, region, size, tier and backup preference. The [platform chart](https://github.com/platform-factory/platform-config/tree/main/charts/claims) turns those settings into Google Cloud resources.
+3. [The deployment](k8s/deployment.yaml) runs the Cloud SQL Auth Proxy alongside the app. The app connects through the proxy without a database password.
+4. [GitHub Actions](.github/workflows/validate.yml) builds the code and tests it against PostgreSQL. A developer [publishes the image](Makefile) and commits its tag. Argo CD deploys the manifests from `main`.
+5. In a [restart test](https://github.com/platform-factory/platform-factory/blob/main/docs/build-log/m3-approval-boundary.md#c-12--the-spine-joins-an-alert-to-a-team-and-a-repo), an operator traced the alert back to the team named in step 1.
 
-1. **A service repo carries its own infrastructure request.** `k8s/` holds the
-   `Deployment` and the `Service`, and `claims.yaml` beside it is a five-field
-   database claim. The team asks for a Postgres database in the same pull
-   request as the code that uses it, reviewed by the same people, and nobody
-   files a ticket.
+To try it, [run the service locally](#running-it-locally) or [render the database request](https://github.com/platform-factory/platform-factory/blob/main/docs/TRY-IT.md#3-render-the-services-database-claim-against-the-platforms-charts).
 
-2. **The application never holds a database password.** Not a rotated one, not
-   a mounted one, not one in a Secret it can read. See below.
-
-3. **The platform gave the team the namespace, the quota, the registry
-   repository, the Argo CD project and the Kubernetes identity, from one line
-   in another repo.** A `System` in the `systems` repo names `svc-hello` and its
-   owning team; everything above appears because of it. Nothing in this repo
-   creates a `Namespace` or a `ServiceAccount` — those are the platform's. The
-   `AppProject` would reject a `Namespace` outright, because it denies every
-   cluster-scoped kind. It would *accept* a `ServiceAccount`, deliberately —
-   but a tenant-made one is inert, because the project blocks
-   `rbac.authorization.k8s.io`, so nothing can ever be bound to it.
+The tenant’s Argo CD project blocks role bindings in service manifests. That restriction only applies to the Git path. The [tenant model](https://github.com/platform-factory/platform-factory/blob/main/docs/design/platform-pattern.md#the-tenant-model) explains what namespace administrators can do directly.
 
 ## How it reaches its database with no password
 
-This is ADR-0013, in plain words.
-
-The usual way an app gets to a database is a username and a password, kept in a
-secret store, copied into the cluster, mounted into the pod, and rotated by
-somebody or something on a schedule. Every one of those steps is a place the
-credential can leak, and "rotated" is usually a promise rather than a mechanism.
-
-Here there is no password to leak, because the identity the database trusts is
-not a string — it is the pod.
+The application connects to the proxy on `127.0.0.1:5432`. The proxy uses the pod’s Google Cloud identity to authenticate to Cloud SQL. A separate administrator password exists for setup.
 
 ```
   ┌─────────────────── pod: svc-hello ────────────────────┐
@@ -120,10 +73,10 @@ Crossplane engine, which left platform-config's `main` in M2b (it remains on
 the branch
 [`crossplane`](https://github.com/platform-factory/platform-config/tree/crossplane)).
 On today's engine, Config Connector
-([ADR-0017](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/adr/0017-config-connector-engine-platform-rendered-forms.md)),
+([ADR-0017](https://github.com/platform-factory/platform-factory/blob/main/docs/adr/0017-config-connector-engine-platform-rendered-forms.md)),
 the claims chart creates the IAM database user itself, and the M2b build log
 found no manual command
-([M2b entry, C-25 note](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/build-log/m2b-engine-swap.md)).
+([M2b entry, C-25 note](https://github.com/platform-factory/platform-factory/blob/main/docs/build-log/m2b-engine-swap.md)).
 C-25, the claim that a fixed provider would remove the manual step, lost its
 subject and is not graded.
 
@@ -156,12 +109,7 @@ changes the credential story — the app still holds no password — but it did
 mean the paved road was not hands-off for a database on that engine, and it
 was recorded as a manual intervention every time.
 
-**The one password that does exist** is the built-in `postgres` account's. The
-platform generates it, stores it as the Secret `main-admin` in this namespace,
-and uses it exactly once per grant change — a `Job` that runs `psql` and grants
-the IAM user its privileges on the database, because a freshly-created Cloud SQL
-IAM user starts with none at all. The team can read that Secret; it is their
-database. Nothing on the golden path uses it. It is break-glass, not runtime.
+The platform stores the PostgreSQL administrator password in the `main-admin` Secret. A setup job uses it to grant database privileges. The team can read that Secret, but the application doesn’t mount it. After a cluster rebuild, the generated password can differ from the one on the existing instance. See the [setup job’s recovery limitation](https://github.com/platform-factory/platform-config/blob/main/charts/claims/templates/_jobs.tpl).
 
 **The cost to the team is the sidecar block** in `k8s/deployment.yaml`. It is
 not injected — a `Deployment` that omits it simply cannot reach the database.
@@ -298,8 +246,7 @@ parts. This repo is the subject of (a) and (c).
 
 **Note, 2026-11-29.** The steps below describe the Crossplane engine as M2
 ran it. Part (a) adds `k8s/database.yaml`, the Crossplane form of the claim,
-and part (c) deletes it. That file left `main` in the change that added this
-note. It remains in this repo's history at commit `cb6e4af`, and the old
+and part (c) deletes it. That file left `main` on 29 November 2026. It remains in this repo's history at commit `cb6e4af`, and the old
 engine is on platform-config's branch
 [`crossplane`](https://github.com/platform-factory/platform-config/tree/crossplane);
 tag `crossplane-engine` marks the same commit.
@@ -460,26 +407,17 @@ ADR-0015 was after, arrived at from the wrong direction.
 
 ## Who approves changes here
 
-[ADR-0001](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/adr/0001-repo-boundary-is-approval-boundary.md)
+[ADR-0001](https://github.com/platform-factory/platform-factory/blob/main/docs/adr/0001-repo-boundary-is-approval-boundary.md)
 says the owning team approves a service repo.
 [`.github/CODEOWNERS`](.github/CODEOWNERS) names `@platform-factory/platform`
 instead, on purpose. The owning team is a Google Group, named once, by team,
 in this service's tenant file, `systems/tenants/svc-hello.yaml`
-([ADR-0012 §3](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/adr/0012-system-is-the-unit-team-is-a-field.md):
+([ADR-0012 §3](https://github.com/platform-factory/platform-factory/blob/main/docs/adr/0012-system-is-the-unit-team-is-a-field.md):
 "a second file would be a second binding point"), and CODEOWNERS can name
 only GitHub users and teams. A GitHub team per tenant team would be a second
 place ownership is recorded, and a team move would have to edit it too.
 
-Nothing is enforced either way yet. This repo's ruleset requires no approval,
-because GitHub does not let a pull request's author approve it and one person
-authors every pull request here
-([M1 log, surprise 2](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/build-log/m1-spine.md)).
-How a team's own approval gets enforced, and whether CODEOWNERS could be
-generated from the tenant file instead of written by hand, was M3's question
-(claim C-09). M3 graded C-09 on `edge-config`, where a path-scoped rule
-forces security review. How a service repo's own approval is enforced, and
-whether its CODEOWNERS is generated, is still open
-([platform-factory-concept#21](https://github.com/platform-factory/platform-factory-concept/issues/21)).
+GitHub requires a pull request and a passing `go-test` check here. It doesn’t require reviewer approval. [C-09](https://github.com/platform-factory/platform-factory/blob/main/docs/build-log/m3-approval-boundary.md) tested the external route rule in `edge-config`. [Service ownership and approval](https://github.com/platform-factory/platform-factory/issues/21) are separate questions.
 
 ## What's in this repo
 
@@ -523,7 +461,7 @@ M3's close on 2026-11-03, and the instance is parked (`activationPolicy: NEVER`)
 The manual `gcloud sql users create` described above belonged to the
 Crossplane engine. On Config Connector the platform creates the database user
 itself, and the M2b build log found no manual command
-([M2b entry, C-25 note](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/build-log/m2b-engine-swap.md)).
+([M2b entry, C-25 note](https://github.com/platform-factory/platform-factory/blob/main/docs/build-log/m2b-engine-swap.md)).
 C-07(c) ran on 2026-09-17 and held; see *(c) Delete the claim, the database
 survives* above.
 
@@ -534,3 +472,11 @@ in the clean re-run (`systems` PR #4, commit `1df1030`).
 repo changed for either move, which is the point — the namespace, the registry
 repository, the image paths and this service's own identity all belong to the
 System, not to the team.
+
+## Project history
+
+The project added this service in M2. [Pull request 26](https://github.com/platform-factory/svc-hello/pull/26) added the Go tests during M4. The `go-test` check remains mandatory.
+
+The maintainer [ended the agent experiment](https://github.com/platform-factory/platform-factory/blob/main/docs/adr/0025-the-agent-layer-is-not-pursued.md) before its first agent pull request here. The [M4 log](https://github.com/platform-factory/platform-factory/blob/main/docs/build-log/m4-factory-slice.md) and [earlier configuration](https://github.com/platform-factory/svc-hello/tree/cb6e4af) preserve the details.
+
+[Platform Factory](https://github.com/platform-factory/platform-factory) · [How it was built](https://github.com/platform-factory/platform-factory/blob/main/docs/archive/README.md#how-this-was-built) · [Apache 2.0](LICENSE) · [Attribution](NOTICE) · [Citation](CITATION.cff)
