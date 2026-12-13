@@ -2,14 +2,14 @@ cff-version: 1.2.0
 message: "If you use or build on this work, please cite it as below."
 type: software
 title: "Platform Factory: svc-hello"
-abstract: "The canonical example service for the Platform Factory reference implementation, including passwordless database access through a platform Database claim."
+abstract: "Go and PostgreSQL example for the earlier single-cluster build. The service declares a database in claims.yaml and connects through the Cloud SQL Auth Proxy using workload identity."
 authors:
   - family-names: Patel
     given-names: Ronak
     affiliation: thecloudgeek LLC
     orcid: "https://orcid.org/0009-0002-3753-2193"
 repository-code: "https://github.com/platform-factory/svc-hello"
-url: "https://github.com/platform-factory/platform-factory-concept"
+url: "https://github.com/platform-factory/platform-factory"
 license: Apache-2.0
 keywords:
   - Platform Factory
